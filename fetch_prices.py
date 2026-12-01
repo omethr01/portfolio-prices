@@ -2,7 +2,8 @@
 
 Writes prices.csv with, for each holding:
   ticker, currency, symbol (the Yahoo symbol that worked), base_date, base_close,
-  last_date, last_close, change (last_close / base_close)
+  last_date, last_close, change (last_close / base_close), prev_date, prev_close
+  (the trading day before last_date, for the daily gain)
 plus a USDCAD row with the latest exchange rate.
 
 base_date is the date the tracker's values came from (BASE_DATE below, or the
@@ -34,7 +35,8 @@ def closes(h):
     base_i = max((i for i, d in enumerate(dates) if d <= BASE_DATE), default=None)
     if base_i is None:
         return None
-    return dates[base_i], float(h.iloc[base_i]), dates[-1], float(h.iloc[-1])
+    prev_i = len(dates) - 2 if len(dates) >= 2 else len(dates) - 1
+    return dates[base_i], float(h.iloc[base_i]), dates[-1], float(h.iloc[-1]), dates[prev_i], float(h.iloc[prev_i])
 
 
 rows, missing = [], []
@@ -47,19 +49,19 @@ with open("tickers.csv") as f:
                 got = (sym.strip(), *c)
                 break
         if got:
-            sym, bd, bc, ld, lc = got
-            rows.append([r["ticker"], r["currency"], sym, bd, round(bc, 4), ld, round(lc, 4), round(lc / bc, 6)])
+            sym, bd, bc, ld, lc, pd_, pc = got
+            rows.append([r["ticker"], r["currency"], sym, bd, round(bc, 4), ld, round(lc, 4), round(lc / bc, 6), pd_, round(pc, 4)])
         else:
             missing.append(r["ticker"])
-            rows.append([r["ticker"], r["currency"], "", "", "", "", "", ""])
+            rows.append([r["ticker"], r["currency"], "", "", "", "", "", "", "", ""])
 
 fx = history("CAD=X")  # USD to CAD
 if fx is not None and (c := closes(fx)):
-    rows.append(["USDCAD", "CAD", "CAD=X", c[0], round(c[1], 4), c[2], round(c[3], 4), round(c[3] / c[1], 6)])
+    rows.append(["USDCAD", "CAD", "CAD=X", c[0], round(c[1], 4), c[2], round(c[3], 4), round(c[3] / c[1], 6), c[4], round(c[5], 4)])
 
 with open("prices.csv", "w", newline="") as f:
     w = csv.writer(f)
-    w.writerow(["ticker", "currency", "symbol", "base_date", "base_close", "last_date", "last_close", "change"])
+    w.writerow(["ticker", "currency", "symbol", "base_date", "base_close", "last_date", "last_close", "change", "prev_date", "prev_close"])
     w.writerows(rows)
 
 print(f"{len(rows) - len(missing)} priced, {len(missing)} missing: {', '.join(missing) or 'none'}")
